@@ -2,7 +2,17 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '../icons/FontAwesomeIcon';
 import { useCanvasStore } from '../../store/canvasStore';
+import { uploadAndDetect } from '../detectionGlue.js';
+import { CSVUpload } from './CSVUpload';
 import type { BackgroundFitMode } from '../../types/canvas';
+
+interface BoothData {
+  boothNo: string;
+  boothName: string;
+  owner: string;
+  size: string;
+  otherDetails: string;
+}
 
 interface BackgroundUploadProps {
   onClose?: () => void;
@@ -20,7 +30,15 @@ export const BackgroundUpload: React.FC<BackgroundUploadProps> = ({ onClose }) =
   
   const [localBackgroundImage, setLocalBackgroundImage] = useState(backgroundImage);
   const [isUploading, setIsUploading] = useState(false);
+  const [boothData, setBoothData] = useState<Record<string, BoothData>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  const handleCSVDataParsed = (data: Record<string, BoothData>) => {
+    setBoothData(data);
+    // Store in global state or localStorage for access across components
+    localStorage.setItem('boothData', JSON.stringify(data));
+    window.dispatchEvent(new CustomEvent('booth-data-loaded', { detail: data }));
+  };
   
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -42,12 +60,15 @@ export const BackgroundUpload: React.FC<BackgroundUploadProps> = ({ onClose }) =
     setIsUploading(true);
     
     try {
-      // Create a URL for the file
-      const url = URL.createObjectURL(file);
+      // Upload to server and run detection
+      const serverFilename = await uploadAndDetect(file);
       
-      // Set the local background image state
+      // Create server URL for the uploaded file
+      const serverUrl = `http://localhost:5000/uploads/${serverFilename}`;
+      
+      // Set the local background image state with server URL
       const newBackgroundImage = {
-        url,
+        url: serverUrl,
         opacity: 1,
         fitMode: 'fit' as BackgroundFitMode,
         locked: false,
@@ -242,6 +263,16 @@ export const BackgroundUpload: React.FC<BackgroundUploadProps> = ({ onClose }) =
             </div>
           </div>
         )}
+        
+        {/* CSV Upload Section */}
+        <div className="mt-6 pt-4 border-t border-gray-200">
+          <CSVUpload onDataParsed={handleCSVDataParsed} />
+          {Object.keys(boothData).length > 0 && (
+            <div className="mt-2 text-sm text-green-600">
+              ✓ {Object.keys(boothData).length} booth records loaded
+            </div>
+          )}
+        </div>
         
         {/* Action Buttons */}
         {onClose && (

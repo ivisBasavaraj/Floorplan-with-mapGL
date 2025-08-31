@@ -54,10 +54,30 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     camera.position.set(0, 600, 800); // Better overview angle
     
     const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(containerRef.current.clientWidth, containerRef.current.clientHeight);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Softer shadows
     containerRef.current.appendChild(renderer.domElement);
+
+    // Handle resize to keep 3D view fitting the screen
+    const handleResize = () => {
+      if (!containerRef.current) return;
+      const w = containerRef.current.clientWidth;
+      const h = containerRef.current.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    window.addEventListener('resize', handleResize);
+    let ro: ResizeObserver | null = null;
+    if (typeof window !== 'undefined' && (window as any).ResizeObserver) {
+      ro = new (window as any).ResizeObserver(() => handleResize());
+      if (containerRef.current) ro.observe(containerRef.current);
+    }
+    handleResize();
     
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -181,19 +201,16 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
           } else {
             switch (booth.status) {
               case 'available':
-                color = 0x48bb78; // ExpofP green
+                color = 0x6c757d; // Gray
+                break;
+              case 'on hold':
+                color = 0xffc107; // Light yellow
                 break;
               case 'reserved':
-                color = 0xed8936; // ExpofP orange
-                break;
-              case 'sold':
-                color = 0x4299e1; // ExpofP blue
-                break;
-              case 'on-hold':
-                color = 0xa0aec0; // ExpofP gray
+                color = 0x28a745; // Green
                 break;
               default:
-                color = 0xf7fafc; // ExpofP light gray
+                color = 0x6c757d; // Gray
             }
           }
           
@@ -543,9 +560,10 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     return () => {
       if (containerRef.current) {
         containerRef.current.removeEventListener('click', handleClick);
-        containerRef.current.removeChild(renderer.domElement);
+        try { containerRef.current.removeChild(renderer.domElement); } catch {}
       }
       
+      window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
       
       // Dispose resources
@@ -602,16 +620,16 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
           <h3 className="font-bold mb-4 text-lg text-gray-800">Exhibition Legend</h3>
           <div className="grid grid-cols-2 gap-x-6 gap-y-2">
             <div className="flex items-center">
-              <div className="w-5 h-5 mr-3 rounded-md shadow-sm" style={{ backgroundColor: '#28a745' }}></div>
+              <div className="w-5 h-5 mr-3 rounded-md shadow-sm" style={{ backgroundColor: '#6c757d' }}></div>
               <span className="font-semibold text-gray-700">Available</span>
             </div>
             <div className="flex items-center">
               <div className="w-5 h-5 mr-3 rounded-md shadow-sm" style={{ backgroundColor: '#ffc107' }}></div>
-              <span className="font-semibold text-gray-700">Reserved</span>
+              <span className="font-semibold text-gray-700">On Hold</span>
             </div>
             <div className="flex items-center">
-              <div className="w-5 h-5 mr-3 rounded-md shadow-sm" style={{ backgroundColor: '#007BFF' }}></div>
-              <span className="font-semibold text-gray-700">Occupied</span>
+              <div className="w-5 h-5 mr-3 rounded-md shadow-sm" style={{ backgroundColor: '#28a745' }}></div>
+              <span className="font-semibold text-gray-700">Reserved</span>
             </div>
             <div className="flex items-center">
               <div className="w-5 h-5 mr-3 rounded-md shadow-sm" style={{ backgroundColor: '#6c757d' }}></div>

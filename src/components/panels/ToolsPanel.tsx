@@ -224,129 +224,69 @@ export const ToolsPanel: React.FC = () => {
   const enhancedServiceTools = addToolIconClass(serviceTools);
   const enhancedSpecialTools = addToolIconClass(specialTools);
 
-  // Function to render a tool item
-  const renderToolItem = (tool: ToolItem): JSX.Element => (
-    <div
-      key={tool.id}
-      className={`tool-item ${activeTool === tool.id ? 'active' : ''}`}
-      onClick={() => setActiveTool(tool.id)}
-      title={tool.label}
-      draggable="true"
-      onDragStart={(e: React.DragEvent<HTMLDivElement>) => {
-        e.dataTransfer.setData('text/plain', tool.id);
-        e.dataTransfer.effectAllowed = 'copy';
-      }}
-    >
-      <div className="flex items-center">
-        {tool.icon}
-        <span className="ml-3">{tool.label}</span>
-      </div>
-    </div>
-  );
 
-  // Function to render a category of tools
-  const renderToolCategory = (title: string, toolsList: ToolItem[]): JSX.Element => (
-    <div className="mb-4">
-      <h3 className="text-sm font-medium text-gray-500 mb-2">{title}</h3>
-      <div className="space-y-1">
-        {toolsList.map(renderToolItem)}
-      </div>
-    </div>
-  );
 
   return (
-    <div className="p-4 bg-white rounded-lg shadow-md overflow-y-auto max-h-[calc(100vh-120px)]">
-      <h2 className="text-lg font-semibold mb-4">Tools</h2>
-      
-      {/* Instructions */}
-      <div className="mb-4 p-3 bg-blue-50 rounded-lg text-sm text-blue-800">
-        <div className="font-medium mb-1">✨ Enhanced Icons & Tools:</div>
-        <div className="space-y-1 text-xs">
-          <div>• 🎯 Icons auto-scale with element size</div>
-          <div>• 👁️ Preview shapes show icons while drawing</div>
-          <div>• 🖱️ Click a tool then drag on canvas to create</div>
-          <div>• ✋ Use Select tool to move elements freely</div>
-          <div>• 🔧 Resize elements to see icons adapt</div>
-          <div>• 📏 Larger elements show more details</div>
-        </div>
+    <div className="overflow-y-auto max-h-[calc(100vh-200px)]">
+      {/* Basic Tools Grid */}
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        {enhancedBasicTools.slice(0, 8).map(tool => (
+          <button
+            key={tool.id}
+            onClick={() => setActiveTool(tool.id)}
+            className={`p-3 rounded-lg border transition-colors ${
+              activeTool === tool.id 
+                ? 'bg-blue-100 border-blue-300 text-blue-700' 
+                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+            }`}
+            title={tool.label}
+          >
+            <div className="flex flex-col items-center space-y-1">
+              {tool.icon}
+              <span className="text-xs font-medium">{tool.label}</span>
+            </div>
+          </button>
+        ))}
       </div>
       
-      <div className="space-y-2">
-        {/* Basic Elements */}
-        {renderToolCategory('Basic Elements', enhancedBasicTools)}
-        
-        {/* Facilities */}
-        {renderToolCategory('Facilities', enhancedFacilityTools)}
-        
-        {/* Services */}
-        {renderToolCategory('Services', enhancedServiceTools)}
-        
-        {/* Special Areas */}
-        {renderToolCategory('Special Areas', enhancedSpecialTools)}
-        
-        <hr className="my-3 border-gray-200" />
-        
-        {/* Action buttons */}
-        <div className="mt-4">
-          <h3 className="text-sm font-medium text-gray-500 mb-2">Actions</h3>
-          <div className="grid grid-cols-2 gap-1">
-            <button
-              onClick={handleSubdivisionClick}
-              disabled={!hasBoothSelection}
-              className="p-2 text-sm text-gray-600 hover:text-orange-600 hover:bg-orange-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Sub Division - Split selected booths into smaller sections"
-            >
-              <FontAwesomeIcon icon="fas fa-th" size={16} />
-            </button>
-            <button
-              onClick={() => deleteElements(selectedIds)}
-              disabled={!hasSelection}
-              className="p-2 text-sm text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Delete selected elements"
-            >
-              <FontAwesomeIcon icon="fas fa-trash" size={16} />
-            </button>
-            <button
-              onClick={() => duplicateElements(selectedIds)}
-              disabled={!hasSelection}
-              className="p-2 text-sm text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Duplicate selected elements"
-            >
-              <FontAwesomeIcon icon="fas fa-copy" size={16} />
-            </button>
-            <button
-              onClick={() => bringForward(selectedIds)}
-              disabled={!hasSelection}
-              className="p-2 text-sm text-gray-600 hover:text-green-600 hover:bg-green-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Bring forward"
-            >
-              <FontAwesomeIcon icon="fas fa-chevron-up" size={16} />
-            </button>
-            <button
-              onClick={() => sendBackward(selectedIds)}
-              disabled={!hasSelection}
-              className="p-2 text-sm text-gray-600 hover:text-green-600 hover:bg-green-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Send backward"
-            >
-              <FontAwesomeIcon icon="fas fa-chevron-down" size={16} />
-            </button>
-            <button
-              onClick={() => bringToFront(selectedIds)}
-              disabled={!hasSelection}
-              className="p-2 text-sm text-gray-600 hover:text-purple-600 hover:bg-purple-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Bring to front"
-            >
-              <FontAwesomeIcon icon="fas fa-angle-double-up" size={16} />
-            </button>
-            <button
-              onClick={(e) => sendToBack(selectedIds)}
-              disabled={!hasSelection}
-              className="p-2 text-sm text-gray-600 hover:text-purple-600 hover:bg-purple-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Send to back"
-            >
-              <FontAwesomeIcon icon="fas fa-angle-double-down" size={16} />
-            </button>
-          </div>
+
+      
+      {/* Actions */}
+      <div className="border-t border-gray-200 pt-3">
+        <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Actions</h4>
+        <div className="grid grid-cols-4 gap-1">
+          <button
+            onClick={handleSubdivisionClick}
+            disabled={!hasBoothSelection}
+            className="p-2 text-gray-600 hover:bg-orange-50 hover:text-orange-600 rounded transition-colors disabled:opacity-50"
+            title="Subdivide"
+          >
+            <FontAwesomeIcon icon="fas fa-th" size={14} />
+          </button>
+          <button
+            onClick={() => deleteElements(selectedIds)}
+            disabled={!hasSelection}
+            className="p-2 text-gray-600 hover:bg-red-50 hover:text-red-600 rounded transition-colors disabled:opacity-50"
+            title="Delete"
+          >
+            <FontAwesomeIcon icon="fas fa-trash" size={14} />
+          </button>
+          <button
+            onClick={() => duplicateElements(selectedIds)}
+            disabled={!hasSelection}
+            className="p-2 text-gray-600 hover:bg-blue-50 hover:text-blue-600 rounded transition-colors disabled:opacity-50"
+            title="Duplicate"
+          >
+            <FontAwesomeIcon icon="fas fa-copy" size={14} />
+          </button>
+          <button
+            onClick={() => bringForward(selectedIds)}
+            disabled={!hasSelection}
+            className="p-2 text-gray-600 hover:bg-green-50 hover:text-green-600 rounded transition-colors disabled:opacity-50"
+            title="Forward"
+          >
+            <FontAwesomeIcon icon="fas fa-chevron-up" size={14} />
+          </button>
         </div>
       </div>
 

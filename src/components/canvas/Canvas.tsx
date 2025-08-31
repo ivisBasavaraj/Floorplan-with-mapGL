@@ -13,8 +13,45 @@ import { FlooringLayer } from './FlooringLayer';
 import { FlooringToolbar } from './FlooringToolbar';
 import { PathRenderer } from './PathRenderer';
 import { PathControls } from './PathControls';
+import { BoothDetailsModal } from './BoothDetailsModal';
 import { IconColors } from '../icons/IconPaths';
 import type { BoothElement, ShapeElement, FurnitureElement, DoorElement, PlantElement, Point } from '../../types/canvas';
+
+interface DetectionData {
+  rects: Array<{id: number, x: number, y: number, w: number, h: number, score: number}>;
+  walls: Array<{id: number, x1: number, y1: number, x2: number, y2: number, length: number, angle: number}>;
+  imageWidth: number;
+  imageHeight: number;
+  overlay: string | null;
+}
+
+interface HierarchyData {
+  rects: Array<{id: number, x: number, y: number, w: number, h: number, score: number, parent_id: number | null}>;
+  groups: Record<string, number[]>;
+  imageWidth: number;
+  imageHeight: number;
+  overlay: string | null;
+}
+
+interface SubsectionData {
+  walls: Array<{id: string, coordinates: number[][]}>;
+  booths: Array<{
+    id: string;
+    polygon: number[][];
+    sub_booths: Array<{id: string, polygon: number[][]}>;
+  }>;
+  imageWidth: number;
+  imageHeight: number;
+}
+
+interface BoothSubsection {
+  id: string;
+  parentId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export const Canvas: React.FC = () => {
   console.log("Canvas component rendering");
@@ -23,6 +60,7 @@ export const Canvas: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartPos, setDragStartPos] = useState<{ x: number, y: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
 
   const {
     elements,
@@ -42,6 +80,10 @@ export const Canvas: React.FC = () => {
     setActiveTool,
     deleteElements
   } = useCanvasStore();
+  
+  const [boothSubsections, setBoothSubsections] = useState<Record<string, BoothSubsection[]>>({});
+  const [boothData, setBoothData] = useState<Record<string, any>>({});
+  const [selectedBoothDetails, setSelectedBoothDetails] = useState<any>(null);
 
   // Use the path finding hook
   const {
@@ -95,6 +137,380 @@ export const Canvas: React.FC = () => {
   useEffect(() => {
     console.log("Canvas mounted or elements changed:", elements);
   }, [elements]);
+
+  // Handle container resize
+  useEffect(() => {
+    const updateSize = () => {
+      if (containerRef.current) {
+        const { width, height } = containerRef.current.getBoundingClientRect();
+        setContainerSize({ width, height });
+      }
+    };
+
+    // Initial size
+    updateSize();
+
+    // Create ResizeObserver to watch for container size changes
+    const resizeObserver = new ResizeObserver(updateSize);
+    if (containerRef.current) {
+      resizeObserver.observe(containerRef.current);
+    }
+
+    // Fallback for window resize
+    window.addEventListener('resize', updateSize);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
+  }, []);
+
+  // Listen for detection results
+  useEffect(() => {
+    const handleDetections = (e: CustomEvent<DetectionData>) => {
+      const { rects, walls } = e.detail || {};
+      
+      if (rects && rects.length > 0) {
+        console.log('Adding detected booths:', rects);
+        rects.forEach(rect => {
+          const boothElement: Omit<BoothElement, 'id' | 'selected'> = {
+            type: 'booth',
+            x: rect.x,
+            y: rect.y,
+            width: rect.w,
+            height: rect.h,
+            rotation: 0,
+            draggable: true,
+            fill: '#E8F5E8',
+            stroke: '#4CAF50',
+            strokeWidth: 2,
+            layer: 1,
+            number: `B-${rect.id}`,
+            status: 'available',
+            dimensions: {
+              imperial: `${Math.round(rect.w / 12)}'x${Math.round(rect.h / 12)}'`,
+              metric: `${Math.round(rect.w * 0.0254)}m x ${Math.round(rect.h * 0.0254)}m`
+            },
+            customProperties: { detectedScore: rect.score }
+          };
+          addElement(boothElement);
+        });
+      }
+      
+      if (walls && walls.length > 0) {
+        console.log('Adding detected walls:', walls);
+        walls.forEach(wall => {
+          const wallElement: Omit<ShapeElement, 'id' | 'selected'> = {
+            type: 'shape',
+            shapeType: 'line',
+            x: Math.min(wall.x1, wall.x2),
+            y: Math.min(wall.y1, wall.y2),
+            width: Math.abs(wall.x2 - wall.x1),
+            height: Math.abs(wall.y2 - wall.y1),
+            rotation: 0,
+            draggable: true,
+            fill: 'transparent',
+            stroke: '#F44336',
+            strokeWidth: 3,
+            layer: 1,
+            points: [wall.x1 - Math.min(wall.x1, wall.x2), wall.y1 - Math.min(wall.y1, wall.y2), wall.x2 - Math.min(wall.x1, wall.x2), wall.y2 - Math.min(wall.y1, wall.y2)],
+            customProperties: { detectedLength: wall.length, detectedAngle: wall.angle }
+          };
+          addElement(wallElement);
+        });
+      }
+    };
+
+    const handleManualDetection = async (e: CustomEvent<{ filename: string }>) => {
+      try {
+        const response = await fetch('http://localhost:5000/detect-from-upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: e.detail.filename })
+        });
+        const data = await response.json();
+        handleDetections(new CustomEvent('simulator:detections', { detail: data }));
+      } catch (error) {
+        console.error('Manual detection failed:', error);
+      }
+    };
+
+    const handleHierarchyDetection = async (e: CustomEvent<{ filename: string }>) => {
+      try {
+        const response = await fetch('http://localhost:5000/detect-hierarchy-from-upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: e.detail.filename })
+        });
+        const data: HierarchyData = await response.json();
+        
+        if (data.rects && data.rects.length > 0) {
+          console.log('Adding hierarchical booths:', data.rects, 'Groups:', data.groups);
+          
+          data.rects.forEach(rect => {
+            const isParent = Object.keys(data.groups).includes(rect.id.toString());
+            const isChild = rect.parent_id !== null;
+            
+            const boothElement: Omit<BoothElement, 'id' | 'selected'> = {
+              type: 'booth',
+              x: rect.x,
+              y: rect.y,
+              width: rect.w,
+              height: rect.h,
+              rotation: 0,
+              draggable: true,
+              fill: rect.id === 'A' || rect.id === 'B' || rect.id === 'C' || rect.id === 'D' ? '#FFE0B2' : (isParent ? '#E8F5E8' : isChild ? '#E3F2FD' : '#F3E5F5'),
+              stroke: rect.id === 'A' || rect.id === 'B' || rect.id === 'C' || rect.id === 'D' ? '#FF9800' : (isParent ? '#4CAF50' : isChild ? '#2196F3' : '#9C27B0'),
+              strokeWidth: isParent ? 3 : 2,
+              layer: 1,
+              number: rect.id === 'A' || rect.id === 'B' || rect.id === 'C' || rect.id === 'D' ? rect.id : `B-${rect.id}`,
+              status: 'available',
+              dimensions: {
+                imperial: `${Math.round(rect.w / 12)}'x${Math.round(rect.h / 12)}'`,
+                metric: `${Math.round(rect.w * 0.0254)}m x ${Math.round(rect.h * 0.0254)}m`
+              },
+              customProperties: { 
+                detectedScore: rect.score,
+                parentId: rect.parent_id,
+                isParent,
+                isChild,
+                isSubSection: rect.id === 'A' || rect.id === 'B' || rect.id === 'C' || rect.id === 'D'
+              }
+            };
+            addElement(boothElement);
+          });
+        }
+      } catch (error) {
+        console.error('Hierarchy detection failed:', error);
+      }
+    };
+
+    const handleSubsectionDetection = async (e: CustomEvent<{ filename: string }>) => {
+      try {
+        const response = await fetch('http://localhost:5000/detect-subsections', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: e.detail.filename })
+        });
+        const data: SubsectionData = await response.json();
+        
+        console.log('Subsection detection result:', data);
+        
+        // Add walls
+        if (data.walls) {
+          data.walls.forEach(wall => {
+            const coords = wall.coordinates;
+            if (coords.length >= 2) {
+              const wallElement: Omit<ShapeElement, 'id' | 'selected'> = {
+                type: 'shape',
+                shapeType: 'line',
+                x: Math.min(coords[0][0], coords[1][0]),
+                y: Math.min(coords[0][1], coords[1][1]),
+                width: Math.abs(coords[1][0] - coords[0][0]),
+                height: Math.abs(coords[1][1] - coords[0][1]),
+                rotation: 0,
+                draggable: true,
+                fill: 'transparent',
+                stroke: '#F44336',
+                strokeWidth: 3,
+                layer: 1,
+                points: [0, 0, coords[1][0] - coords[0][0], coords[1][1] - coords[0][1]],
+                customProperties: { detectedWall: true }
+              };
+              addElement(wallElement);
+            }
+          });
+        }
+        
+        // Add booths and sub-booths
+        if (data.booths) {
+          data.booths.forEach(booth => {
+            // Add main booth
+            if (booth.polygon.length >= 3) {
+              const bounds = booth.polygon.reduce((acc, point) => ({
+                minX: Math.min(acc.minX, point[0]),
+                minY: Math.min(acc.minY, point[1]),
+                maxX: Math.max(acc.maxX, point[0]),
+                maxY: Math.max(acc.maxY, point[1])
+              }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+              
+              const boothElement: Omit<BoothElement, 'id' | 'selected'> = {
+                type: 'booth',
+                x: bounds.minX,
+                y: bounds.minY,
+                width: bounds.maxX - bounds.minX,
+                height: bounds.maxY - bounds.minY,
+                rotation: 0,
+                draggable: true,
+                fill: booth.sub_booths.length > 0 ? '#FFF3E0' : '#E8F5E8',
+                stroke: booth.sub_booths.length > 0 ? '#FF9800' : '#4CAF50',
+                strokeWidth: 2,
+                layer: 1,
+                number: booth.id,
+                status: 'available',
+                dimensions: {
+                  imperial: `${Math.round((bounds.maxX - bounds.minX) / 12)}'x${Math.round((bounds.maxY - bounds.minY) / 12)}'`,
+                  metric: `${Math.round((bounds.maxX - bounds.minX) * 0.0254)}m x ${Math.round((bounds.maxY - bounds.minY) * 0.0254)}m`
+                },
+                customProperties: { 
+                  hasSubBooths: booth.sub_booths.length > 0,
+                  polygon: booth.polygon
+                }
+              };
+              addElement(boothElement);
+            }
+            
+            // Add sub-booths
+            booth.sub_booths.forEach(subBooth => {
+              if (subBooth.polygon.length >= 3) {
+                const bounds = subBooth.polygon.reduce((acc, point) => ({
+                  minX: Math.min(acc.minX, point[0]),
+                  minY: Math.min(acc.minY, point[1]),
+                  maxX: Math.max(acc.maxX, point[0]),
+                  maxY: Math.max(acc.maxY, point[1])
+                }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+                
+                const subBoothElement: Omit<BoothElement, 'id' | 'selected'> = {
+                  type: 'booth',
+                  x: bounds.minX,
+                  y: bounds.minY,
+                  width: bounds.maxX - bounds.minX,
+                  height: bounds.maxY - bounds.minY,
+                  rotation: 0,
+                  draggable: true,
+                  fill: '#E3F2FD',
+                  stroke: '#2196F3',
+                  strokeWidth: 2,
+                  layer: 2,
+                  number: subBooth.id,
+                  status: 'available',
+                  dimensions: {
+                    imperial: `${Math.round((bounds.maxX - bounds.minX) / 12)}'x${Math.round((bounds.maxY - bounds.minY) / 12)}'`,
+                    metric: `${Math.round((bounds.maxX - bounds.minX) * 0.0254)}m x ${Math.round((bounds.maxY - bounds.minY) * 0.0254)}m`
+                  },
+                  customProperties: { 
+                    isSubBooth: true,
+                    parentBooth: booth.id,
+                    polygon: subBooth.polygon
+                  }
+                };
+                addElement(subBoothElement);
+              }
+            });
+          });
+        }
+      } catch (error) {
+        console.error('Subsection detection failed:', error);
+      }
+    };
+
+    const handleBoothClick = async (boothElement: any) => {
+      // Check for booth details first
+      const boothNumber = boothElement.number || boothElement.id;
+      const storedBoothData = localStorage.getItem('boothData');
+      
+      if (storedBoothData) {
+        try {
+          const parsedData = JSON.parse(storedBoothData);
+          if (parsedData[boothNumber]) {
+            setSelectedBoothDetails(parsedData[boothNumber]);
+            return;
+          }
+        } catch (error) {
+          console.error('Error parsing stored booth data:', error);
+        }
+      }
+      
+      // If no booth details found, try subsection detection
+      const backgroundImage = useCanvasStore.getState().backgroundImage;
+      if (!backgroundImage?.url || !backgroundImage.url.startsWith('http://localhost:5000/uploads/')) {
+        return;
+      }
+      
+      const filename = backgroundImage.url.split('/').pop();
+      if (!filename) return;
+      
+      try {
+        const response = await fetch('http://localhost:5000/detect-booth-subsections', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename,
+            boothBounds: {
+              x: boothElement.x,
+              y: boothElement.y,
+              width: boothElement.width,
+              height: boothElement.height
+            },
+            parentBoothId: boothElement.number || boothElement.id
+          })
+        });
+        
+        const data = await response.json();
+        
+        if (data.subsections && data.subsections.length > 0) {
+          console.log('Creating subsections for booth:', boothElement.number, data.subsections);
+          
+          // Add subsections as booth elements
+          data.subsections.forEach((subsection: BoothSubsection) => {
+            const subsectionElement: Omit<BoothElement, 'id' | 'selected'> = {
+              type: 'booth',
+              x: subsection.x,
+              y: subsection.y,
+              width: subsection.width,
+              height: subsection.height,
+              rotation: 0,
+              draggable: true,
+              fill: '#F0F8FF',
+              stroke: '#87CEEB',
+              strokeWidth: 1,
+              layer: 2,
+              number: subsection.id,
+              status: 'available',
+              dimensions: {
+                imperial: `${Math.round(subsection.width / 12)}'x${Math.round(subsection.height / 12)}'`,
+                metric: `${Math.round(subsection.width * 0.0254)}m x ${Math.round(subsection.height * 0.0254)}m`
+              },
+              customProperties: {
+                isSubsection: true,
+                parentBoothId: subsection.parentId
+              }
+            };
+            addElement(subsectionElement);
+          });
+          
+          // Store subsections mapping
+          setBoothSubsections(prev => ({
+            ...prev,
+            [boothElement.number || boothElement.id]: data.subsections
+          }));
+        }
+      } catch (error) {
+        console.error('Failed to detect booth subsections:', error);
+      }
+    };
+    
+    // Listen for booth data loaded event
+    const handleBoothDataLoaded = (e: CustomEvent) => {
+      setBoothData(e.detail);
+    };
+
+    window.addEventListener('simulator:detections', handleDetections as EventListener);
+    window.addEventListener('manual-detection', handleManualDetection as EventListener);
+    window.addEventListener('hierarchy-detection', handleHierarchyDetection as EventListener);
+    window.addEventListener('subsection-detection', handleSubsectionDetection as EventListener);
+    window.addEventListener('booth-click', ((e: CustomEvent) => handleBoothClick(e.detail)) as EventListener);
+    window.addEventListener('booth-data-loaded', handleBoothDataLoaded as EventListener);
+    
+    return () => {
+      window.removeEventListener('simulator:detections', handleDetections as EventListener);
+      window.removeEventListener('manual-detection', handleManualDetection as EventListener);
+      window.removeEventListener('hierarchy-detection', handleHierarchyDetection as EventListener);
+      window.removeEventListener('subsection-detection', handleSubsectionDetection as EventListener);
+      window.removeEventListener('booth-click', ((e: CustomEvent) => handleBoothClick(e.detail)) as EventListener);
+      window.removeEventListener('booth-data-loaded', handleBoothDataLoaded as EventListener);
+    };
+  }, [addElement]);
 
   // Handle mouse down for selection, pan, or element creation
   const handleMouseDown = (e: any) => {
@@ -928,15 +1344,15 @@ export const Canvas: React.FC = () => {
   return (
     <div 
       ref={containerRef} 
-      className={`w-full h-full overflow-hidden canvas-area relative ${isDragOver ? 'bg-blue-50' : ''}`}
+      className={`absolute inset-0 overflow-hidden canvas-area ${isDragOver ? 'bg-blue-50' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       <Stage
         ref={stageRef}
-        width={window.innerWidth}
-        height={window.innerHeight}
+        width={containerSize.width}
+        height={containerSize.height}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -1050,18 +1466,33 @@ export const Canvas: React.FC = () => {
         </Layer>
       </Stage>
       
-      <CanvasControls />
       <BackgroundControls />
-      <PathControls 
-        pathMode={pathMode}
-        startBoothId={startBoothId}
-        endBoothId={endBoothId}
-        togglePathMode={togglePathMode}
-        clearPath={clearPath}
-        selectStartBooth={selectStartBooth}
-        selectEndBooth={selectEndBooth}
-      />
       <FlooringToolbar />
+      
+      {/* Controls positioned at top of viewport */}
+      <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
+        <CanvasControls />
+      </div>
+      
+      <div className="fixed top-4 right-4 z-50">
+        <PathControls 
+          pathMode={pathMode}
+          startBoothId={startBoothId}
+          endBoothId={endBoothId}
+          togglePathMode={togglePathMode}
+          clearPath={clearPath}
+          selectStartBooth={selectStartBooth}
+          selectEndBooth={selectEndBooth}
+        />
+      </div>
+      
+      {/* Booth Details Modal */}
+      {selectedBoothDetails && (
+        <BoothDetailsModal
+          boothData={selectedBoothDetails}
+          onClose={() => setSelectedBoothDetails(null)}
+        />
+      )}
     </div>
   );
 };

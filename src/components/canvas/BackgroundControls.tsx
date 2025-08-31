@@ -97,7 +97,7 @@ export const BackgroundControls: React.FC = () => {
         <div className="p-3 space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Background Image</span>
+              <span className="text-sm font-medium">Background</span>
               <div className="flex space-x-1">
                 <button
                   onClick={() => fileInputRef.current?.click()}
@@ -105,6 +105,24 @@ export const BackgroundControls: React.FC = () => {
                   title="Upload Background Image"
                 >
                   <FontAwesomeIcon icon="fas fa-image" size={16} />
+                </button>
+                
+                <button
+                  onClick={() => {
+                    setBackgroundImage({
+                      url: 'MAP_BACKGROUND',
+                      opacity: 1,
+                      fitMode: 'stretch',
+                      locked: false,
+                      position: { x: 0, y: 0 },
+                      scale: 1,
+                      rotation: 0
+                    });
+                  }}
+                  className="p-1 hover:bg-gray-100 rounded-md text-green-600"
+                  title="Use Map as Background"
+                >
+                  <FontAwesomeIcon icon="fas fa-map" size={16} />
                 </button>
                 
                 {backgroundImage && (
@@ -141,6 +159,12 @@ export const BackgroundControls: React.FC = () => {
             
             {backgroundImage && (
               <>
+                {backgroundImage.url === 'MAP_BACKGROUND' && (
+                  <div className="text-xs text-green-600 bg-green-50 p-2 rounded">
+                    📍 Map background active
+                  </div>
+                )}
+                
                 <div className="space-y-1">
                   <label className="text-xs text-gray-500">Opacity</label>
                   <input

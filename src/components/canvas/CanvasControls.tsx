@@ -36,7 +36,7 @@ export const CanvasControls: React.FC = () => {
   };
 
   return (
-    <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-white border border-gray-300 rounded-2xl p-4 flex items-center space-x-4 shadow-lg">
+    <div className="bg-white border border-gray-300 rounded-2xl p-4 flex items-center space-x-4 shadow-lg">
       <button
         onClick={handleZoomOut}
         className="w-12 h-12 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-all duration-200 hover:scale-105 flex items-center justify-center text-gray-700 hover:text-gray-900 font-bold text-lg"

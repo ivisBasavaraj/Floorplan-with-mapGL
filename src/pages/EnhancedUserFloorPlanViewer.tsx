@@ -7,6 +7,9 @@ import { getBrandLogo } from '../utils/brandLogos';
 import { useCanvasStore } from '../store/canvasStore';
 import { ViewMode2D } from '../components/preview/ViewMode2D';
 import { ViewMode3D } from '../components/preview/ViewMode3D';
+import MapView2D from '../components/preview/MapView2D';
+import { FloorPlanViewer3D } from '../components/viewer/FloorPlanViewer3D';
+import { ViewToggle } from '../components/viewer/ViewToggle';
 import { UserBoothInfoPopup } from '../components/user/UserBoothInfoPopup';
 import { UserSponsorHeader } from '../components/user/UserSponsorHeader';
 // Note: ViewerControls and FloorNavigation removed as they depend on floorPlanViewerStore
@@ -70,7 +73,7 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
   const [sponsors, setSponsors] = useState<SponsorLogo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
+  const [viewMode, setViewMode] = useState<'2d' | '3d' | 'map'>('2d');
   const [selectedFloor, setSelectedFloor] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -132,6 +135,41 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
       loadCompaniesFromBackend();
     }
   }, [elements]);
+  
+  // Listen for CSV data updates
+  useEffect(() => {
+    const handleBoothDataLoaded = () => {
+      console.log('Booth data loaded event received, refreshing companies...');
+      refreshCompanies();
+    };
+    
+    window.addEventListener('booth-data-loaded', handleBoothDataLoaded);
+    return () => window.removeEventListener('booth-data-loaded', handleBoothDataLoaded);
+  }, [elements]);
+  
+  // Also listen for storage changes in case CSV is uploaded in another tab
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'boothData' && elements.length > 0) {
+        console.log('Storage change detected for boothData, refreshing companies...');
+        refreshCompanies();
+      }
+    };
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, [elements]);
+  
+  // Initial load of companies from CSV if available
+  useEffect(() => {
+    if (elements.length > 0) {
+      const storedBoothData = localStorage.getItem('boothData');
+      if (storedBoothData) {
+        console.log('Found existing CSV data on mount, loading companies...');
+        refreshCompanies();
+      }
+    }
+  }, [elements]);
 
   // Load specific floor plan if ID is provided
   useEffect(() => {
@@ -177,48 +215,134 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
     // Fallback: Extract company data from booth elements in the floor plan
     loadCompaniesFromFloorPlan();
   };
+  
+  // Force refresh companies when CSV data changes
+  const refreshCompanies = () => {
+    if (elements.length > 0) {
+      loadCompaniesFromFloorPlan();
+    }
+  };
 
   const loadCompaniesFromFloorPlan = () => {
-    // Extract booth information from canvas elements
+    // Extract booth information from canvas elements first
     const boothElements = elements.filter(el => el.type === 'booth') as BoothElement[];
     
+    // Try to get CSV data from localStorage
+    const storedBoothData = localStorage.getItem('boothData');
+    let csvData: Record<string, any> = {};
+    
+    if (storedBoothData) {
+      try {
+        csvData = JSON.parse(storedBoothData);
+        console.log('Found CSV booth data:', csvData);
+        console.log('Available booth numbers in floor plan:', boothElements.map(b => b.number));
+        console.log('Available CSV booth keys:', Object.keys(csvData));
+      } catch (error) {
+        console.error('Error parsing stored booth data:', error);
+      }
+    }
+    
     const companiesFromBooths: Company[] = boothElements.map((booth, index) => {
-      // Generate realistic company data based on booth
-      const categories = ['Technology', 'Healthcare', 'Finance', 'Education', 'Energy', 'Marketing', 'Manufacturing', 'Retail'];
-      const category = categories[index % categories.length];
+      // Check if we have CSV data for this booth - try both exact match and with 'B' prefix
+      let csvBoothData = csvData[booth.number];
+      if (!csvBoothData && booth.number.startsWith('B')) {
+        // Try without 'B' prefix
+        csvBoothData = csvData[booth.number.substring(1)];
+      }
+      if (!csvBoothData && !booth.number.startsWith('B')) {
+        // Try with 'B' prefix
+        csvBoothData = csvData['B' + booth.number];
+      }
       
-      const companyNames = [
-        'TechCorp Solutions', 'Green Energy Inc', 'Digital Marketing Pro', 'Healthcare Innovations',
-        'Financial Services Group', 'Education Tech', 'Smart Manufacturing', 'Retail Excellence',
-        'Data Analytics Pro', 'Cloud Solutions Inc', 'AI Innovations', 'Cyber Security Corp',
-        'Mobile Tech Solutions', 'E-commerce Platform', 'Business Intelligence', 'Software Development Co'
-      ];
+      console.log(`Booth ${booth.number}: CSV data found:`, !!csvBoothData, csvBoothData);
       
-      const name = companyNames[index % companyNames.length] || `Company ${booth.number}`;
-      const featured = index < 4; // First 4 companies are featured
-      const statuses: ('available' | 'sold' | 'reserved')[] = ['sold', 'reserved', 'available'];
-      const status = statuses[index % 3];
-      
-      return {
-        id: booth.id,
-        name,
-        booth_number: booth.number,
-        floor: 1, // Default to floor 1, can be enhanced later
-        category,
-        featured,
-        status,
-        logo: generateSVGPlaceholder({ 
-          ...PLACEHOLDER_CONFIGS.company, 
-          backgroundColor: status === 'sold' ? '#007bff' : status === 'reserved' ? '#28a745' : '#6c757d',
-          text: name.charAt(0)
-        }),
-        description: `${name} - Leading provider of ${category.toLowerCase()} solutions`,
-        contact: {
-          email: `info@${name.toLowerCase().replace(/\s+/g, '')}.com`,
-          website: `https://${name.toLowerCase().replace(/\s+/g, '')}.com`,
-          phone: `+1 (555) ${String(Math.floor(Math.random() * 900) + 100)}-${String(Math.floor(Math.random() * 9000) + 1000)}`
+      if (csvBoothData) {
+        // Use CSV data - extract website from otherDetails
+        const websiteMatch = csvBoothData.otherDetails?.match(/Website: ([^|]+)/);
+        const website = websiteMatch ? websiteMatch[1].trim() : null;
+        
+        return {
+          id: booth.id,
+          name: csvBoothData.boothName || csvBoothData.owner || `Company ${booth.number}`,
+          booth_number: booth.number,
+          floor: 1,
+          category: 'Exhibition',
+          featured: false,
+          status: 'sold' as const,
+          logo: generateSVGPlaceholder({ 
+            ...PLACEHOLDER_CONFIGS.company, 
+            backgroundColor: '#007bff',
+            text: (csvBoothData.boothName || csvBoothData.owner || booth.number).charAt(0)
+          }),
+          description: csvBoothData.otherDetails?.split('|')[0]?.trim() || `${csvBoothData.boothName || csvBoothData.owner} - Exhibition participant`,
+          contact: {
+            email: `info@${(csvBoothData.boothName || csvBoothData.owner || 'company').toLowerCase().replace(/\s+/g, '')}.com`,
+            website: website || `https://${(csvBoothData.boothName || csvBoothData.owner || 'company').toLowerCase().replace(/\s+/g, '')}.com`,
+            phone: `+1 (555) ${String(Math.floor(Math.random() * 900) + 100)}-${String(Math.floor(Math.random() * 9000) + 1000)}`
+          }
+        };
+      } else {
+        // Fallback to mock data only if no CSV data exists at all
+        if (Object.keys(csvData).length === 0) {
+          const categories = ['Technology', 'Healthcare', 'Finance', 'Education', 'Energy', 'Marketing', 'Manufacturing', 'Retail'];
+          const category = categories[index % categories.length];
+          
+          const companyNames = [
+            'TechCorp Solutions', 'Green Energy Inc', 'Digital Marketing Pro', 'Healthcare Innovations',
+            'Financial Services Group', 'Education Tech', 'Smart Manufacturing', 'Retail Excellence',
+            'Data Analytics Pro', 'Cloud Solutions Inc', 'AI Innovations', 'Cyber Security Corp',
+            'Mobile Tech Solutions', 'E-commerce Platform', 'Business Intelligence', 'Software Development Co'
+          ];
+          
+          const name = companyNames[index % companyNames.length] || `Company ${booth.number}`;
+          const featured = index < 4;
+          const statuses: ('available' | 'sold' | 'reserved')[] = ['sold', 'reserved', 'available'];
+          const status = statuses[index % 3];
+          
+          return {
+            id: booth.id,
+            name,
+            booth_number: booth.number,
+            floor: 1,
+            category,
+            featured,
+            status,
+            logo: generateSVGPlaceholder({ 
+              ...PLACEHOLDER_CONFIGS.company, 
+              backgroundColor: status === 'sold' ? '#007bff' : status === 'reserved' ? '#28a745' : '#6c757d',
+              text: name.charAt(0)
+            }),
+            description: `${name} - Leading provider of ${category.toLowerCase()} solutions`,
+            contact: {
+              email: `info@${name.toLowerCase().replace(/\s+/g, '')}.com`,
+              website: `https://${name.toLowerCase().replace(/\s+/g, '')}.com`,
+              phone: `+1 (555) ${String(Math.floor(Math.random() * 900) + 100)}-${String(Math.floor(Math.random() * 9000) + 1000)}`
+            }
+          };
+        } else {
+          // If CSV data exists but this booth isn't in it, show as available
+          return {
+            id: booth.id,
+            name: `Booth ${booth.number}`,
+            booth_number: booth.number,
+            floor: 1,
+            category: 'Available',
+            featured: false,
+            status: 'available' as const,
+            logo: generateSVGPlaceholder({ 
+              ...PLACEHOLDER_CONFIGS.company, 
+              backgroundColor: '#6c757d',
+              text: booth.number
+            }),
+            description: `Booth ${booth.number} - Available for booking`,
+            contact: {
+              email: 'info@available.com',
+              website: 'https://available.com',
+              phone: '+1 (555) 000-0000'
+            }
+          };
         }
-      };
+      }
     });
     
     setCompanies(companiesFromBooths);
@@ -742,33 +866,34 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
             </button>
           )}
 
-          {/* ExpofP-style View Mode Toggle */}
-          <div className="absolute top-6 right-6 z-20 view-toggle">
-            <button
-              onClick={() => setViewMode('2d')}
-              className={`view-toggle button ${
-                viewMode === '2d' 
-                  ? 'active' 
-                  : ''
-              }`}
-            >
-              <FontAwesomeIcon icon="fas fa-map" size={14} />
-              <span>2D</span>
-            </button>
-            <button
-              onClick={() => setViewMode('3d')}
-              className={`view-toggle button ${
-                viewMode === '3d' 
-                  ? 'active' 
-                  : ''
-              }`}
-            >
-              <FontAwesomeIcon icon="fas fa-cube" size={14} />
-              <span>3D</span>
-            </button>
+          {/* Enhanced View Mode Toggle */}
+          <div className="absolute top-6 right-6 z-20">
+            <div className="flex space-x-2">
+              {/* 2D/3D Toggle */}
+              <ViewToggle
+                currentView={viewMode === '2d' || viewMode === 'map' ? '2d' : '3d'}
+                onViewChange={(view) => setViewMode(view)}
+              />
+              
+              {/* Map Toggle (only show in 2D mode) */}
+              {(viewMode === '2d' || viewMode === 'map') && (
+                <button
+                  onClick={() => setViewMode(viewMode === 'map' ? '2d' : 'map')}
+                  className={`px-4 py-3 rounded-lg shadow-lg border transition-all duration-200 ${
+                    viewMode === 'map'
+                      ? 'bg-green-600 text-white border-green-600'
+                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                  }`}
+                  title="Toggle Map View"
+                >
+                  <FontAwesomeIcon icon="fas fa-globe" size={16} className="mr-2" />
+                  <span className="font-medium">Map</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Floor Plan Canvas */}
+          {/* Floor Plan Canvas / Map */}
           <div className="h-full">
             {selectedFloorPlan ? (
               <>
@@ -777,12 +902,16 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
                     onBoothClick={handleBoothClick} 
                     selectedBoothId={selectedBooth?.id}
                   />
-                ) : (
-                  <ViewMode3D 
+                ) : viewMode === 'map' ? (
+                  // OSM + Canvas overlay
+                  //@ts-ignore - MapView2D is TSX in preview folder
+                  <MapView2D />
+                ) : viewMode === '3d' ? (
+                  <FloorPlanViewer3D 
                     onBoothClick={handleBoothClick} 
                     selectedBoothId={selectedBooth?.id}
                   />
-                )}
+                ) : null}
                 
                 {/* Booth info popup */}
                 {selectedBooth && (

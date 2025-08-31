@@ -140,6 +140,11 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
       return;
     }
     
+    // Check for booth click to detect subsections
+    if (element.type === 'booth' && !element.customProperties?.isSubsection) {
+      window.dispatchEvent(new CustomEvent('booth-click', { detail: element }));
+    }
+    
     // In viewer mode, only allow booth clicks for information display
     if (viewerMode !== 'editor') {
       if (element.type === 'booth') {
@@ -284,101 +289,69 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
   };
 
   const renderBooth = (booth: BoothElement) => {
-    // ExpofP-style status colors
     const statusColors = {
-      available: 'rgba(240, 255, 244, 0.95)',     // ExpofP green
-      reserved: 'rgba(255, 250, 240, 0.95)',      // ExpofP orange  
-      sold: 'rgba(235, 248, 255, 0.95)'           // ExpofP blue
+      available: '#f8f9fa',
+      'on hold': '#fff3cd',
+      reserved: '#d4edda'
     };
     
     const statusBorderColors = {
-      available: '#48bb78',  // ExpofP green
-      reserved: '#ed8936',   // ExpofP orange
-      sold: '#4299e1'        // ExpofP blue
-    };
-    
-    const shadowColors = {
-      available: 'rgba(72, 187, 120, 0.2)',
-      reserved: 'rgba(237, 137, 54, 0.2)', 
-      sold: 'rgba(66, 153, 225, 0.2)'
+      available: '#6c757d',
+      'on hold': '#ffc107',
+      reserved: '#28a745'
     };
     
     return (
       <>
-        {/* ExpofP-style booth background */}
         <Rect
           x={0}
           y={0}
           width={booth.width}
           height={booth.height}
           fill={statusColors[booth.status] || statusColors.available}
-          stroke={statusBorderColors[booth.status] || FontAwesomeIconColors['fas fa-th-large']}
-          strokeWidth={3}
-          cornerRadius={8}
-          shadowColor={shadowColors[booth.status] || shadowColors.available}
-          shadowBlur={8}
-          shadowOffset={{ x: 0, y: 4 }}
-          shadowOpacity={0.6}
+          stroke={statusBorderColors[booth.status] || statusBorderColors.available}
+          strokeWidth={1.5}
+          cornerRadius={4}
+          shadowColor="rgba(0, 0, 0, 0.1)"
+          shadowBlur={3}
+          shadowOffset={{ x: 0, y: 2 }}
+          shadowOpacity={0.8}
         />
         
-        {/* ExpofP-style booth icon */}
-        {renderIcon(booth, FontAwesomeIconPaths['fas fa-th-large'], statusBorderColors[booth.status])}
-        
-        {/* ExpofP-style booth number */}
-        {booth.width > 40 && booth.height > 25 && (
-          <Group>
-            <Rect
-              x={6}
-              y={6}
-              width={Math.min(booth.width - 12, 60)}
-              height={18}
-              fill="rgba(255, 255, 255, 0.95)"
-              cornerRadius={6}
-              shadowColor="rgba(0, 0, 0, 0.1)"
-              shadowBlur={2}
-              shadowOffset={{ x: 0, y: 1 }}
-            />
-            <Text
-              x={8}
-              y={8}
-              text={booth.number}
-              fontSize={Math.min(Math.max(booth.width * 0.1, 10), 14)}
-              fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
-              fontStyle="bold"
-              fill="#2d3748"
-              width={Math.min(booth.width - 16, 56)}
-              ellipsis={true}
-            />
-          </Group>
+        {booth.width > 30 && booth.height > 20 && (
+          <Text
+            x={booth.width / 2}
+            y={booth.height / 2 - 8}
+            text={booth.number}
+            fontSize={Math.min(Math.max(booth.width * 0.15, 12), 18)}
+            fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+            fontStyle="600"
+            fill="#495057"
+            align="center"
+            width={booth.width}
+          />
         )}
         
-        {/* ExpofP-style company name */}
-        {booth.width > 80 && booth.height > 60 && booth.exhibitor?.companyName && (
-          <Group>
-            <Rect
-              x={6}
-              y={booth.height - 24}
-              width={booth.width - 12}
-              height={18}
-              fill="rgba(255, 255, 255, 0.95)"
-              cornerRadius={6}
-              shadowColor="rgba(0, 0, 0, 0.1)"
-              shadowBlur={2}
-              shadowOffset={{ x: 0, y: 1 }}
-            />
-            <Text
-              x={8}
-              y={booth.height - 22}
-              text={booth.exhibitor.companyName}
-              fontSize={Math.min(Math.max(booth.width * 0.08, 8), 12)}
-              fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
-              fill="#4a5568"
-              width={booth.width - 16}
-              ellipsis={true}
-              align="center"
-            />
-          </Group>
+        {booth.width > 60 && booth.height > 40 && booth.exhibitor?.companyName && (
+          <Text
+            x={booth.width / 2}
+            y={booth.height / 2 + 8}
+            text={booth.exhibitor.companyName}
+            fontSize={Math.min(Math.max(booth.width * 0.08, 8), 11)}
+            fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+            fill="#6c757d"
+            align="center"
+            width={booth.width - 8}
+            ellipsis={true}
+          />
         )}
+        
+        <Circle
+          x={booth.width - 8}
+          y={8}
+          radius={3}
+          fill={statusBorderColors[booth.status] || statusBorderColors.available}
+        />
       </>
     );
   };

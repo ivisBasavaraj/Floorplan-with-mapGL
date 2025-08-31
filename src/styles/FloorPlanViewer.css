@@ -5,7 +5,17 @@
   background: #f0f4f8;
   color: #2d3748;
   height: 100vh;
+  width: 100vw;
   overflow: hidden;
+}
+
+/* Ensure the main layout fills screen so canvas/map/3D can size correctly */
+.floor-plan-viewer > .flex {
+  height: 100%;
+}
+
+.canvas-area, .canvas-area > div {
+  height: 100%;
 }
 
 /* ExpofP-style Typography */

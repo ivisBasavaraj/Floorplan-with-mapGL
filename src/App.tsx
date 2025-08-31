@@ -8,6 +8,10 @@ import { FloorPlanEditor } from './pages/FloorPlanEditor';
 // FloorPlanViewerPage removed - features integrated into UserFloorPlanViewer
 import { UserFloorPlanViewer } from './pages/UserFloorPlanViewer';
 import LandingPage from './pages/LandingPage';
+import FloorPlanMapDemo from './pages/FloorPlanMapDemo';
+import SimpleMapDemo from './pages/SimpleMapDemo';
+import InteractiveMapDemo from './pages/InteractiveMapDemo';
+import FloorPlanDemos from './pages/FloorPlanDemos';
 
 function App() {
   // Initialize auth on app load
@@ -27,17 +31,31 @@ function App() {
           <Route element={<Layout />}>
             {/* Admin-only routes */}
             <Route path="/dashboard" element={<AdminOnlyRoute><Dashboard /></AdminOnlyRoute>} />
-            <Route path="/admin/floor-plans/new" element={<AdminOnlyRoute><FloorPlanEditor /></AdminOnlyRoute>} />
-            <Route path="/admin/floor-plans/:id/edit" element={<AdminOnlyRoute><FloorPlanEditor /></AdminOnlyRoute>} />
             
             {/* User routes */}
             <Route path="/floor-plans" element={<UserFloorPlanViewer />} />
             <Route path="/floor-plans/:id" element={<UserFloorPlanViewer />} />
           </Route>
+          
+          {/* Full viewport floor plan editor routes */}
+          <Route path="/admin/floor-plans/new" element={<AdminOnlyRoute><FloorPlanEditor /></AdminOnlyRoute>} />
+          <Route path="/admin/floor-plans/:id/edit" element={<AdminOnlyRoute><FloorPlanEditor /></AdminOnlyRoute>} />
         </Route>
         
         {/* Public viewer route redirects to main floor plans page */}
         <Route path="/viewer/:id" element={<UserFloorPlanViewer />} />
+        
+        {/* FloorPlan Map Demo - Public route */}
+        <Route path="/map-demo" element={<FloorPlanMapDemo />} />
+        
+        {/* Simple Map Demo - No external dependencies */}
+        <Route path="/simple-map" element={<SimpleMapDemo />} />
+        
+        {/* Interactive Map Demo - Pan/Zoom functionality */}
+        <Route path="/interactive-map" element={<InteractiveMapDemo />} />
+        
+        {/* Floor Plan Demos Index */}
+        <Route path="/demos" element={<FloorPlanDemos />} />
         
         {/* Redirect any unknown routes to landing page or dashboard based on auth status */}
         <Route path="*" element={<LandingRedirect />} />
