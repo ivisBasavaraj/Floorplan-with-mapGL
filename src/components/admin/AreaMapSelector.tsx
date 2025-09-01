@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { FontAwesomeIcon } from '../icons/FontAwesomeIcon';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useAuthStore } from '../../store/authStore';
 import { AreaSelector } from './AreaSelector';
+import { areaMapAPI } from '../../services/api';
 
 interface AreaMap {
   id: string;
@@ -28,8 +30,10 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
   const [uploading, setUploading] = useState(false);
   const [showAreaSelector, setShowAreaSelector] = useState(false);
   const [selectedMapForArea, setSelectedMapForArea] = useState<AreaMap | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const { setBackgroundImage } = useCanvasStore();
+  const { isAuthenticated } = useAuthStore();
 
   useEffect(() => {
     loadAreaMaps();
@@ -37,15 +41,24 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
 
   const loadAreaMaps = async () => {
     setLoading(true);
+    setError(null);
+    
+    // Check if user is authenticated
+    if (!isAuthenticated) {
+      setError('Please log in to access area maps');
+      setLoading(false);
+      return;
+    }
+    
     try {
       // Try to load from backend first
-      const response = await fetch('http://localhost:5000/api/area-maps');
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success && result.area_maps) {
-          setAreaMaps(result.area_maps);
-          return;
-        }
+      const result = await areaMapAPI.getAreaMaps();
+      if (result.success && result.data.area_maps) {
+        setAreaMaps(result.data.area_maps);
+        return;
+      } else if (!result.success) {
+        console.error('Failed to load area maps:', result.data);
+        setError('Failed to load area maps. Please check your connection and try again.');
       }
       
       // Fallback to localStorage or sample data
@@ -87,6 +100,7 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
       }
     } catch (error) {
       console.error('Failed to load area maps:', error);
+      setError('Failed to load area maps. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -118,30 +132,24 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
 
   const handleFileUpload = async () => {
     if (!uploadFile) return;
+    
+    if (!isAuthenticated) {
+      setError('Please log in to upload area maps');
+      return;
+    }
 
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', uploadFile);
+      const result = await areaMapAPI.uploadAreaMap(uploadFile);
 
-      const response = await fetch('http://localhost:5000/api/area-maps/upload', {
-        method: 'POST',
-        body: formData,
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        
+      if (result.success) {
         const newMap: AreaMap = {
-          id: result.filename,
+          id: result.data.filename,
           name: uploadFile.name.replace(/\.[^/.]+$/, ''),
-          url: result.url,
+          url: result.data.url,
           width: 1200,
           height: 800,
-          created: result.uploaded_at
+          created: result.data.uploaded_at
         };
 
         const updatedMaps = [...areaMaps, newMap];
@@ -151,6 +159,9 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
         handleMapSelect(newMap);
         setShowUpload(false);
         setUploadFile(null);
+      } else {
+        console.error('Upload failed:', result.data);
+        setError('Upload failed. Please try again.');
       }
     } catch (error) {
       console.error('Upload failed:', error);
@@ -172,7 +183,18 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
         </button>
       </div>
 
-      {loading ? (
+      {error ? (
+        <div className="flex flex-col items-center justify-center py-8">
+          <FontAwesomeIcon icon="fas fa-exclamation-triangle" size={32} className="text-red-500 mb-4" />
+          <p className="text-red-600 text-center mb-4">{error}</p>
+          <button
+            onClick={loadAreaMaps}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
+      ) : loading ? (
         <div className="flex items-center justify-center py-8">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
         </div>

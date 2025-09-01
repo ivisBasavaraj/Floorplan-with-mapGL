@@ -41,12 +41,23 @@ export const FloorPlanBuilder: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
   const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'2d' | '3d'>('2d');
 
   useEffect(() => {
     if (id === 'new') {
       resetCanvas();
       setFloorPlanName(`Floor Plan ${new Date().toLocaleDateString()}`);
-      setShowAreaMapSelector(true);
+      // Skip area map selector, go directly to canvas
+      setCanvasSize(1200, 800);
+      setSelectedAreaMap({
+        id: 'default',
+        name: 'Default Canvas',
+        url: '',
+        width: 1200,
+        height: 800,
+        created: new Date().toISOString()
+      });
     } else if (id) {
       loadExistingFloorPlan(id);
     }
@@ -75,14 +86,7 @@ export const FloorPlanBuilder: React.FC = () => {
   const handleAreaMapSelected = (map: AreaMap) => {
     setSelectedAreaMap(map);
     setShowAreaMapSelector(false);
-    
-    // Set canvas size based on area map
     setCanvasSize(map.width, map.height);
-    
-    // Add sample elements for demonstration
-    if (elements.length === 0) {
-      addSampleElements();
-    }
   };
 
   const addSampleElements = () => {
@@ -168,15 +172,15 @@ export const FloorPlanBuilder: React.FC = () => {
         }
       };
 
-      const result = id === 'new' 
+      const result = (id === 'new' || !id) 
         ? await floorPlanAPI.createFloorPlan(floorPlanData)
-        : await floorPlanAPI.updateFloorPlan(id!, floorPlanData);
+        : await floorPlanAPI.updateFloorPlan(id, floorPlanData);
       
       if (result.success) {
         setSaveStatus('✅ Saved successfully!');
         setShowSaveDialog(false);
         
-        if (id === 'new' && result.data.floorplan?.id) {
+        if ((id === 'new' || !id) && result.data.floorplan?.id) {
           navigate(`/admin/floor-plans/${result.data.floorplan.id}/edit`, { replace: true });
         }
         
@@ -239,15 +243,21 @@ export const FloorPlanBuilder: React.FC = () => {
             </button>
           )}
           <button
+            onClick={() => setShowPreview(true)}
+            className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors"
+          >
+            Preview
+          </button>
+          <button
             onClick={() => setShowSaveDialog(true)}
-            disabled={!selectedAreaMap || isSaving}
+            disabled={isSaving}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSaving ? 'Saving...' : 'Save'}
           </button>
           <button
             onClick={handlePublish}
-            disabled={!selectedAreaMap || isSaving}
+            disabled={isSaving}
             className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Publish
@@ -280,6 +290,41 @@ export const FloorPlanBuilder: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-4">
+          <button
+            onClick={() => {
+              const bgImage = useCanvasStore.getState().backgroundImage;
+              if (bgImage?.url && bgImage.url.includes('/uploads/')) {
+                const filename = bgImage.url.split('/uploads/')[1];
+                window.dispatchEvent(new CustomEvent('manual-detection', { detail: { filename } }));
+              } else {
+                console.log('No background image uploaded');
+              }
+            }}
+            className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white text-sm rounded-md transition-colors"
+            title="Detect Booths"
+          >
+            <FontAwesomeIcon icon="fas fa-search" size={14} className="mr-2" />
+            Detect
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const bgImage = useCanvasStore.getState().backgroundImage;
+              if (bgImage?.url && bgImage.url.includes('/uploads/')) {
+                const filename = bgImage.url.split('/uploads/')[1];
+                window.dispatchEvent(new CustomEvent('hierarchy-detection', { detail: { filename } }));
+              } else {
+                console.log('No background image uploaded');
+              }
+            }}
+            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm rounded-md transition-colors cursor-pointer"
+            title="Detect Booth Hierarchy"
+          >
+            <FontAwesomeIcon icon="fas fa-sitemap" size={14} className="mr-2" />
+            Hierarchy
+          </button>
           <div className="flex items-center space-x-2">
             <button
               className={`p-2 rounded transition-colors ${
@@ -327,23 +372,7 @@ export const FloorPlanBuilder: React.FC = () => {
 
         {/* Center - Canvas */}
         <div className="flex-1 relative bg-gray-100">
-          {selectedAreaMap ? (
-            <Canvas />
-          ) : (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center">
-                <FontAwesomeIcon icon="fas fa-map" size={64} className="text-gray-300 mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Select Area Map</h3>
-                <p className="text-gray-600 mb-4">Choose an area map to start designing your floor plan</p>
-                <button
-                  onClick={() => setShowAreaMapSelector(true)}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
-                >
-                  Select Area Map
-                </button>
-              </div>
-            </div>
-          )}
+          <Canvas />
         </div>
 
         {/* Right Sidebar - Properties */}
@@ -445,6 +474,71 @@ export const FloorPlanBuilder: React.FC = () => {
                   {isSaving ? 'Saving...' : 'Save Floor Plan'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Preview Modal */}
+      {showPreview && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-6xl h-5/6">
+            <div className="p-4 border-b flex items-center justify-between">
+              <h2 className="text-xl font-semibold">Floor Plan Preview</h2>
+              <div className="flex items-center space-x-4">
+                <button
+                  onClick={() => setPreviewMode('2d')}
+                  className={`px-3 py-1 rounded ${previewMode === '2d' ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}
+                >
+                  2D View
+                </button>
+                <button
+                  onClick={() => setPreviewMode('3d')}
+                  className={`px-3 py-1 rounded ${previewMode === '3d' ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}
+                >
+                  3D View
+                </button>
+                <button onClick={() => setShowPreview(false)} className="text-gray-500 hover:text-gray-700">
+                  <FontAwesomeIcon icon="fas fa-times" size={20} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 h-full">
+              {previewMode === '2d' ? (
+                <div className="h-full p-4">
+                  <Canvas />
+                </div>
+              ) : (
+                <div className="h-full bg-gradient-to-b from-blue-900 to-gray-900 p-8">
+                  <div className="w-full h-full flex items-center justify-center" style={{perspective: '1000px'}}>
+                    <div className="relative" style={{transform: 'rotateX(60deg) rotateY(-15deg)', transformStyle: 'preserve-3d'}}>
+                      {/* Floor */}
+                      <div className="absolute w-96 h-96 bg-gray-200 border-2 border-gray-400" style={{transform: 'translateZ(-10px)'}}></div>
+                      
+                      {/* Booths */}
+                      {elements.filter(el => el.type === 'booth').map((booth, i) => {
+                        const scale = 0.3;
+                        return (
+                          <div
+                            key={booth.id}
+                            className="absolute bg-blue-500 border border-blue-700 flex items-center justify-center text-white text-xs font-bold shadow-lg"
+                            style={{
+                              width: `${booth.width * scale}px`,
+                              height: `${booth.height * scale}px`,
+                              left: `${booth.x * scale}px`,
+                              top: `${booth.y * scale}px`,
+                              transform: 'translateZ(20px)',
+                              transformStyle: 'preserve-3d'
+                            }}
+                          >
+                            {(booth as any).number || `B${i+1}`}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

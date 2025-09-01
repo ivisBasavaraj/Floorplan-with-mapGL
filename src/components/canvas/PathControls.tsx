@@ -22,14 +22,7 @@ export const PathControls: React.FC<PathControlsProps> = ({
 }) => {
   return (
     <div className="bg-white p-3 rounded-md shadow-md flex flex-col gap-3 w-64">
-      <button
-        className={`px-3 py-2 rounded-md text-sm font-medium ${
-          pathMode ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700'
-        }`}
-        onClick={togglePathMode}
-      >
-        {pathMode ? 'Exit Path Mode' : 'Enter Path Mode'}
-      </button>
+
       
       {pathMode && (
         <>

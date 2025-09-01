@@ -60,7 +60,7 @@ export const Canvas: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartPos, setDragStartPos] = useState<{ x: number, y: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
+  const [containerSize, setContainerSize] = useState({ width: 1200, height: 800 });
 
   const {
     elements,
@@ -1351,8 +1351,8 @@ export const Canvas: React.FC = () => {
     >
       <Stage
         ref={stageRef}
-        width={containerSize.width}
-        height={containerSize.height}
+        width={Math.max(containerSize.width, 100)}
+        height={Math.max(containerSize.height, 100)}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -1436,9 +1436,11 @@ export const Canvas: React.FC = () => {
           )}
           
           {/* Render all elements sorted by layer */}
-          {console.log("Canvas rendering elements:", elements)}
+          {console.log("Canvas rendering elements:", elements.length)}
           {[...elements]
+            .filter(element => element.width > 0 && element.height > 0)
             .sort((a, b) => a.layer - b.layer)
+            .slice(0, 50)
             .map(element => (
               <ElementRenderer
                 key={element.id}
@@ -1466,25 +1468,14 @@ export const Canvas: React.FC = () => {
         </Layer>
       </Stage>
       
-      <BackgroundControls />
-      <FlooringToolbar />
+
       
       {/* Controls positioned at top of viewport */}
       <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
         <CanvasControls />
       </div>
       
-      <div className="fixed top-4 right-4 z-50">
-        <PathControls 
-          pathMode={pathMode}
-          startBoothId={startBoothId}
-          endBoothId={endBoothId}
-          togglePathMode={togglePathMode}
-          clearPath={clearPath}
-          selectStartBooth={selectStartBooth}
-          selectEndBooth={selectEndBooth}
-        />
-      </div>
+
       
       {/* Booth Details Modal */}
       {selectedBoothDetails && (

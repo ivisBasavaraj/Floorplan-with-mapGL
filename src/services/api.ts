@@ -219,6 +219,38 @@ export const publicFloorPlanAPI = {
   },
 };
 
+// Area Maps API
+export const areaMapAPI = {
+  async getAreaMaps() {
+    const response = await fetch(`${API_BASE_URL}/area-maps`, {
+      headers: getAuthHeaders(),
+    });
+    return { success: response.ok, data: await response.json() };
+  },
+
+  async uploadAreaMap(file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    const response = await fetch(`${API_BASE_URL}/area-maps/upload`, {
+      method: 'POST',
+      headers: {
+        ...(authToken && { 'Authorization': `Bearer ${authToken}` }),
+      },
+      body: formData,
+    });
+    return { success: response.ok, data: await response.json() };
+  },
+
+  async deleteAreaMap(filename: string) {
+    const response = await fetch(`${API_BASE_URL}/area-maps/${filename}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    return { success: response.ok, data: await response.json() };
+  },
+};
+
 // Health check
 export const healthCheck = async () => {
   try {

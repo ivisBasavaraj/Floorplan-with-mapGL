@@ -106,7 +106,7 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
   // Get initial view mode from URL params
   useEffect(() => {
     const mode = searchParams.get('mode');
-    if (mode === '2d' || mode === '3d') {
+    if (mode === '2d' || mode === '3d' || mode === 'map') {
       setViewMode(mode);
     }
   }, [searchParams]);
@@ -907,10 +907,12 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
                   //@ts-ignore - MapView2D is TSX in preview folder
                   <MapView2D />
                 ) : viewMode === '3d' ? (
-                  <FloorPlanViewer3D 
-                    onBoothClick={handleBoothClick} 
-                    selectedBoothId={selectedBooth?.id}
-                  />
+                  <div className="h-full">
+                    <FloorPlanViewer3D 
+                      onBoothClick={handleBoothClick} 
+                      selectedBoothId={selectedBooth?.id}
+                    />
+                  </div>
                 ) : null}
                 
                 {/* Booth info popup */}
